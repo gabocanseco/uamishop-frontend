@@ -1,13 +1,7 @@
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
-
-function generateUUID() {
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
-    const r = Math.random() * 16 | 0;
-    const v = c === 'x' ? r : (r & 0x3 | 0x8);
-    return v.toString(16);
-  });
-}
+import { useAuthStore } from './auth';
+import { ordenesAPI } from '@/api/ordenes';
 
 export const useOrdenesStore = defineStore('ordenes', () => {
   const ordenes = ref([]);
@@ -15,77 +9,93 @@ export const useOrdenesStore = defineStore('ordenes', () => {
   const isLoading = ref(false);
   const error = ref(null);
 
-  function initOrdenes() {
-    const stored = localStorage.getItem('ordenes');
-    if (stored) {
-      try {
-        ordenes.value = JSON.parse(stored);
-      } catch (e) {
-        ordenes.value = [];
-      }
-    }
-  }
-
-  function saveOrdenes() {
-    localStorage.setItem('ordenes', JSON.stringify(ordenes.value));
-  }
-
   async function fetchOrdenes() {
-    isLoading.value = true;
+    const authStore = useAuthStore();
+
+    if (!authStore.user?.id) {
+      ordenes.value = [];
+      return;
+    }
+
     try {
-      initOrdenes();
+      isLoading.value = true;
+      const response = await ordenesAPI.getOrdenes();
+      const todasOrdenes = response.data || [];
+      ordenes.value = todasOrdenes.filter(
+        (o) => o.clienteId === authStore.user.id,
+      );
     } catch (err) {
-      error.value = err.message;
       console.error('Error fetching ordenes:', err);
+      error.value = err.message;
+      ordenes.value = [];
     } finally {
       isLoading.value = false;
     }
   }
 
   async function fetchOrdenById(id) {
-    isLoading.value = true;
     try {
-      initOrdenes();
-      ordenActual.value = ordenes.value.find(o => o.id === id) || null;
+      isLoading.value = true;
+      const response = await ordenesAPI.getOrdenById(id);
+      ordenActual.value = response.data;
     } catch (err) {
-      error.value = err.message;
       console.error('Error fetching orden:', err);
+      error.value = err.message;
+      ordenActual.value = null;
     } finally {
       isLoading.value = false;
     }
   }
 
-  async function crearOrden(data) {
-    const nuevaOrden = {
-      id: data.id || generateUUID(),
-      productos: data.productos || [],
-      total: data.total || 0,
-      direccion: data.direccion || '',
-      metodoPago: data.metodoPago || 'tarjeta',
-      estado: 'PENDIENTE',
-      fechaCreacion: data.fechaCreacion || new Date().toISOString()
-    };
-    ordenes.value.unshift(nuevaOrden);
-    saveOrdenes();
-    return { success: true, orden: nuevaOrden };
-  }
-
   async function confirmarOrden(id) {
-    const orden = ordenes.value.find(o => o.id === id);
-    if (orden) {
-      orden.estado = 'EN_PROCESO';
-      saveOrdenes();
+    try {
+      isLoading.value = true;
+      const response = await ordenesAPI.confirmarOrden(id);
+
+      const index = ordenes.value.findIndex((o) => o.id === id);
+      if (index !== -1) {
+        ordenes.value[index] = response.data;
+      }
+      if (ordenActual.value?.id === id) {
+        ordenActual.value = response.data;
+      }
+
+      return { success: true };
+    } catch (err) {
+      console.error('Error confirming orden:', err);
+      error.value = err.message;
+      return { success: false, error: err.message };
+    } finally {
+      isLoading.value = false;
     }
-    return { success: true };
   }
 
-  async function cancelarOrden(id) {
-    const orden = ordenes.value.find(o => o.id === id);
-    if (orden) {
-      orden.estado = 'CANCELADA';
-      saveOrdenes();
+  async function cancelarOrden(id, motivo = '') {
+    try {
+      isLoading.value = true;
+      const response = await ordenesAPI.cancelarOrden(id, motivo);
+
+      const index = ordenes.value.findIndex((o) => o.id === id);
+      if (index !== -1) {
+        ordenes.value[index] = response.data;
+      }
+      if (ordenActual.value?.id === id) {
+        ordenActual.value = response.data;
+      }
+
+      return { success: true };
+    } catch (err) {
+      console.error('Error canceling orden:', err);
+      error.value = err.message;
+      return { success: false, error: err.message };
+    } finally {
+      isLoading.value = false;
     }
-    return { success: true };
+  }
+
+  function clearOrdenes() {
+    ordenes.value = [];
+    ordenActual.value = null;
   }
 
   return {
@@ -95,8 +105,8 @@ export const useOrdenesStore = defineStore('ordenes', () => {
     error,
     fetchOrdenes,
     fetchOrdenById,
-    crearOrden,
     confirmarOrden,
     cancelarOrden,
+    clearOrdenes,
   };
 });

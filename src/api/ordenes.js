@@ -10,15 +10,32 @@ const api = axios.create({
 });
 
 export const ordenesAPI = {
-  createOrden: (data) => api.post('/ordenes', data),
+  createOrdenFromCarrito: (carritoId, direccionEnvio, metodoPago) =>
+    api.post(`/ordenes/${carritoId}`, {
+      direccionEnvio,
+      resumenPago: {
+        metodoPago,
+      },
+    }),
+
   getOrdenes: () => api.get('/ordenes'),
+
   getOrdenById: (id) => api.get(`/ordenes/${id}`),
+
   confirmarOrden: (id) => api.post(`/ordenes/${id}/confirmar`),
-  procesarOrden: (id) => api.post(`/ordenes/${id}/procesar`),
+
+  procesarOrden: (id, referenciaPago) =>
+    api.post(`/ordenes/${id}/procesar`, { referenciaExterna: referenciaPago }),
+
   ordenEnProceso: (id) => api.post(`/ordenes/${id}/enproceso`),
-  ordenEnviada: (id) => api.post(`/ordenes/${id}/enviada`),
+
+  ordenEnviada: (id, infoEnvio) =>
+    api.post(`/ordenes/${id}/enviada`, infoEnvio),
+
   ordenEntregada: (id) => api.post(`/ordenes/${id}/entregada`),
-  cancelarOrden: (id) => api.post(`/ordenes/${id}/cancelar`),
+
+  cancelarOrden: (id, motivo) =>
+    api.post(`/ordenes/${id}/cancelar`, { motivo }),
 };
 
 export default api;
